@@ -11,6 +11,9 @@
 
 (define-data-var campaign-counter uint u0)
 
+(define-data-var fee-bps uint u0)
+(define-data-var fee-recipient principal contract-owner)
+
 (define-map campaigns
     uint
     {
@@ -202,9 +205,19 @@
             )
             err-campaign-active
         )
-        (let ((withdrawal-amount (get current-amount campaign)))
+        (let (
+                (withdrawal-amount (get current-amount campaign))
+                (bps (var-get fee-bps))
+                (recipient (var-get fee-recipient))
+                (fee (/ (* withdrawal-amount bps) u10000))
+                (net (- withdrawal-amount fee))
+            )
             (asserts! (> withdrawal-amount u0) err-insufficient-funds)
-            (try! (as-contract (stx-transfer? withdrawal-amount tx-sender (get patient campaign))))
+            (if (> fee u0)
+                (try! (as-contract (stx-transfer? fee tx-sender recipient)))
+                true
+            )
+            (try! (as-contract (stx-transfer? net tx-sender (get patient campaign))))
             (map-set campaigns campaign-id (merge campaign { withdrawn: true }))
             (ok withdrawal-amount)
         )
@@ -288,6 +301,26 @@
 
 (define-read-only (get-total-raised)
     (fold + (map get-campaign-amount (list u1 u2 u3 u4 u5 u6 u7 u8 u9 u10)) u0)
+)
+
+(define-read-only (get-fee)
+    {
+        bps: (var-get fee-bps),
+        recipient: (var-get fee-recipient),
+    }
+)
+
+(define-public (set-fee
+        (bps uint)
+        (recipient principal)
+    )
+    (begin
+        (asserts! (is-contract-owner) err-owner-only)
+        (asserts! (<= bps u10000) err-invalid-amount)
+        (var-set fee-bps bps)
+        (var-set fee-recipient recipient)
+        (ok true)
+    )
 )
 
 (define-private (get-campaign-amount (campaign-id uint))
