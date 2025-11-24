@@ -329,3 +329,26 @@
         u0
     )
 )
+
+(define-map donor-aliases
+    { owner: principal }
+    { alias: (string-ascii 64) }
+)
+
+(define-read-only (get-donor-alias (owner principal))
+    (map-get? donor-aliases { owner: owner })
+)
+
+(define-public (set-donor-alias (alias (string-ascii 64)))
+    (begin
+        (map-set donor-aliases { owner: tx-sender } { alias: alias })
+        (ok true)
+    )
+)
+
+(define-public (clear-donor-alias)
+    (begin
+        (map-delete donor-aliases { owner: tx-sender })
+        (ok true)
+    )
+)
